@@ -97,4 +97,21 @@
 	andl	$0xfffffdff, %eax					;\
 	mov	%eax, where						;
 
+/*
+ * An interrupt taken while in the kernel can only come from halt_cpu (idle),
+ * and the handler returns there with interrupts disabled (CLEAR_IF) so that
+ * idle takes only one interrupt. If the interrupt arrived before the hlt
+ * executed, the saved EIP points at the hlt itself: returning there would halt
+ * the CPU with interrupts disabled, forever. Skip the hlt in that case. A real
+ * CPU does not deliver interrupts in the shadow of sti, but this has been
+ * observed under KVM, hanging the system during heavy disk I/O.
+ *
+ * eip is the location of the saved EIP; clobbers nothing.
+ */
+#define SKIP_IDLE_HLT(eip)	\
+	cmpl	$_C_LABEL(halt_cpu_hlt), eip				;\
+	jne	1f							;\
+	incl	eip							;\
+1:
+
 #endif /* __SCONST_H__ */
