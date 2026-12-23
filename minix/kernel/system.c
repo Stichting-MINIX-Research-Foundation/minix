@@ -664,6 +664,17 @@ int sched_proc(struct proc *p, int priority, int quantum, int cpu, int niced)
 
 	/* FIXME this is a problem for SMP if the processes currently runs on a
 	 * different CPU */
+#ifdef CONFIG_SMP
+	/*
+	 * A process that changes cpus without running needs its FPU state
+	 * saved first. smp_schedule_migrate_proc() does it for a runnable
+	 * process on another cpu.
+	 */
+	if (cpu != -1 && cpu != p->p_cpu &&
+	    (!proc_is_runnable(p) || p->p_cpu == cpuid))
+		smp_schedule_save_fpu(p);
+#endif
+
 	if (proc_is_runnable(p)) {
 #ifdef CONFIG_SMP
 		if (p->p_cpu != cpuid && cpu != -1 && cpu != p->p_cpu) {

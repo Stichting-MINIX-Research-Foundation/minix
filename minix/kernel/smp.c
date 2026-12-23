@@ -153,6 +153,26 @@ void smp_schedule_migrate_proc(struct proc * p, unsigned dest_cpu)
 	RTS_UNSET(p, RTS_PROC_STOP);
 }
 
+/*
+ * Save the FPU state of a process that is about to change cpus while it is
+ * not running, so that the new cpu does not restore a stale copy. The state
+ * may still live in the registers of the cpu the process last ran on.
+ */
+void smp_schedule_save_fpu(struct proc * p)
+{
+	if (!proc_used_fpu(p))
+		return;
+
+	if (p->p_cpu == cpuid) {
+		if (get_cpulocal_var(fpu_owner) == p) {
+			disable_fpu_exception();
+			save_local_fpu(p, FALSE /*retain*/);
+			release_fpu(p);
+		}
+	} else
+		smp_schedule_sync(p, SCHED_IPI_SAVE_CTX);
+}
+
 void smp_sched_handler(void)
 {
 	unsigned flgs;
