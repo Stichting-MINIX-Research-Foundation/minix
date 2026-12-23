@@ -97,4 +97,44 @@
 	andl	$0xfffffdff, %eax					;\
 	mov	%eax, where						;
 
+/*
+ * An interrupt taken while in the kernel can only come from halt_cpu (idle),
+ * and the handler returns there with interrupts disabled (CLEAR_IF) so that
+ * idle takes only one interrupt. If the interrupt arrived before the hlt
+ * executed, the saved EIP points at the hlt itself: returning there would halt
+ * the CPU with interrupts disabled, forever. Skip the hlt in that case. A real
+ * CPU does not deliver interrupts in the shadow of sti, but this has been
+ * observed under KVM, hanging the system during heavy disk I/O.
+ *
+ * eip is the location of the saved EIP; clobbers nothing.
+ */
+#define SKIP_IDLE_HLT(eip)	\
+	cmpl	$_C_LABEL(halt_cpu_hlt), eip				;\
+	jne	1f							;\
+	incl	eip							;\
+1:
+
+/*
+ * The return to userspace through sysexit runs "sti; sysexit" after
+ * switch_to_user() has finished with the kernel: the big kernel lock is
+ * released and the process context is saved in its process structure. A real
+ * CPU does not deliver interrupts in the shadow of sti, but under KVM an
+ * interrupt can arrive with the saved EIP at the sysexit. The handler then
+ * takes it for an interrupt of the idle kernel: it takes the big kernel lock
+ * and returns to the sysexit with interrupts disabled, so the process runs
+ * with interrupts disabled and, on SMP kernels, with the lock held, which
+ * deadlocks the next kernel entry.
+ *
+ * In that case, return to the process through retry_sysexit(), which marks
+ * the process for a sysexit return again and calls switch_to_user(). The
+ * process is still runnable and its context is intact, so switch_to_user()
+ * releases the lock and restarts the return to userspace. The interrupted
+ * frame on the kernel stack is abandoned, as on any exit from the kernel.
+ *
+ * eip is the location of the saved EIP.
+ */
+#define RETRY_SYSEXIT(eip)	\
+	cmpl	$_C_LABEL(restore_user_context_sysexit), eip		;\
+	je	_C_LABEL(retry_sysexit)					;
+
 #endif /* __SCONST_H__ */

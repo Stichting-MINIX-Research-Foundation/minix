@@ -406,6 +406,8 @@ idt_zero:
  */
 ENTRY(halt_cpu)
 	sti
+.globl _C_LABEL(halt_cpu_hlt)	/* see SKIP_IDLE_HLT in sconst.h */
+_C_LABEL(halt_cpu_hlt):
 	hlt /* interrupts enabled only after this instruction is executed! */
 	/*
 	 * interrupt handlers make sure that the interrupts are disabled when we
