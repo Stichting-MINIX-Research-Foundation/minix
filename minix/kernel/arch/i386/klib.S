@@ -612,6 +612,14 @@ ENTRY(__switch_address_space)
 	je	0f
 
 	/*
+	 * record in ptproc whose page tables are loaded, also when they already
+	 * are: an AP starts on the boot page tables, which early processes
+	 * such as VM still use, and would otherwise run them with ptproc unset
+	 */
+	mov	8(%esp), %ecx
+	mov	%edx, (%ecx)
+
+	/*
 	 * test if the cr3 is loaded with the current value to avoid unnecessary
 	 * TLB flushes
 	 */
@@ -619,9 +627,6 @@ ENTRY(__switch_address_space)
 	cmp	%ecx, %eax
 	je	0f
 	mov	%eax, %cr3
-	/* get ptproc */
-	mov	8(%esp), %eax
-	mov	%edx, (%eax)
 0:
 	ret
 
