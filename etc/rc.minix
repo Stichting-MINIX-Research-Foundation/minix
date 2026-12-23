@@ -46,7 +46,15 @@ up()
     service=$1
     shift
 
-    minix-service $opt up /service/$service "$@"
+    # A boot entry can name a directory with alternative builds of some
+    # services (for example, the SMP build of "is" for a multicore kernel).
+    dir=/service
+    override="`sysenv service_override 2>/dev/null`"
+    if [ -n "$override" -a -x "$override/$service" ]
+    then dir=$override
+    fi
+
+    minix-service $opt up $dir/$service "$@"
 }
 
 edit()
