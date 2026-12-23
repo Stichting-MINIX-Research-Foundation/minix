@@ -230,6 +230,15 @@ static void ap_finish_booting(void)
 
 	printf("CPU %d is up\n", cpu);
 
+	/*
+	 * By now the BSP has usually enabled paging, and lapic_addr is the
+	 * virtual address VM mapped the local APIC at. Only VM's page tables
+	 * map it: the boot page table this CPU still runs on maps it to plain
+	 * memory, and the APIC set up below would stay disabled, deaf to IPIs.
+	 */
+	if (lapic_addr_vaddr && lapic_addr == lapic_addr_vaddr)
+		switch_address_space(proc_addr(VM_PROC_NR));
+
 	/* the SYSENTER/SYSCALL entry MSRs are per CPU, see tss_init_all() */
 	tss_init_msrs(cpu);
 
