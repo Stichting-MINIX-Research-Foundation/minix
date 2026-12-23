@@ -594,6 +594,24 @@ int do_mkdir(void)
   unlock_vnode(vp);
   unlock_vmnt(vmp);
   put_vnode(vp);
+
+  /* When the parent directory is not writable and the name already exists,
+   * both EACCES and EEXIST apply. Other systems report EEXIST, and programs
+   * that create a path one component at a time (mkdir -p and the like)
+   * depend on it, so do the same.
+   */
+  if (r == EACCES && copy_path(fullpath, sizeof(fullpath)) == OK) {
+	lookup_init(&resolve, fullpath, PATH_NOFLAGS, &vmp, &vp);
+	resolve.l_vmnt_lock = VMNT_READ;
+	resolve.l_vnode_lock = VNODE_READ;
+	if ((vp = eat_path(&resolve, fp)) != NULL) {
+		r = EEXIST;
+		unlock_vnode(vp);
+		unlock_vmnt(vmp);
+		put_vnode(vp);
+	}
+  }
+
   return(r);
 }
 
