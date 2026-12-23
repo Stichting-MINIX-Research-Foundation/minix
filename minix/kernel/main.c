@@ -57,6 +57,30 @@ void bsp_finish_booting(void)
   get_cpulocal_var(proc_ptr) = get_cpulocal_var_ptr(idle_proc);
   announce();				/* print MINIX startup banner */
 
+#ifdef CONFIG_SMP
+  /*
+   * PM and VFS sit on the path of most system calls, as does VM. Each one
+   * serves one request at a time, but they can work in parallel with each
+   * other: give PM and VFS a CPU of their own when there are enough. Their
+   * scheduling stays in the kernel; the user processes spread by SCHED run
+   * at a lower priority.
+   *
+   * VM stays on the boot CPU. When it enables paging, the kernel moves the
+   * local APIC to a new virtual address; a CPU still running on the boot
+   * page tables at that moment would send its next EOI to the wrong place.
+   */
+  if (ncpus >= 3) {
+	static const int spread[] = { PM_PROC_NR, VFS_PROC_NR };
+	unsigned k, cpu;
+
+	for (k = 0; k < sizeof(spread) / sizeof(spread[0]); k++) {
+		cpu = (bsp_cpu_id + 1 + k) % ncpus;
+		if (cpu_is_ready(cpu))
+			proc_addr(spread[k])->p_cpu = cpu;
+	}
+  }
+#endif
+
   /*
    * we have access to the cpu local run queue, only now schedule the processes.
    * We ignore the slots for the former kernel tasks

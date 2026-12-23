@@ -320,6 +320,10 @@ static int sef_cb_init_fresh(int UNUSED(type), sef_init_info_t *UNUSED(info))
       rp->r_scheduler = SRV_OR_USR(rp, SRV_SCH, USR_SCH);
       rp->r_priority = SRV_OR_USR(rp, SRV_Q, USR_Q);
       rp->r_quantum = SRV_OR_USR(rp, SRV_QT, USR_QT);
+      /* Keep the CPU the kernel gave the boot process; the zeroed table
+       * entry would otherwise ask for CPU 0.
+       */
+      rp->r_cpu = RS_CPU_DEFAULT;
 
       /* Get some settings from the boot image table. */
       rpub->endpoint = ip->endpoint;
