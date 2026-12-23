@@ -892,9 +892,17 @@ static int
 derive_irq(struct pcidev * dev, int pin)
 {
 	struct pcidev * parent_bridge;
-	int slot;
+	int slot, br_devind;
 
-	parent_bridge = &pcidev[pcibus[get_busind(dev->pd_busnr)].pb_devind];
+	/*
+	 * A device on the root bus has no bridge above it (pb_devind is -1):
+	 * reading pcidev[-1] sent ACPI a request for garbage bus and device
+	 * numbers.
+	 */
+	br_devind = pcibus[get_busind(dev->pd_busnr)].pb_devind;
+	if (br_devind < 0)
+		return -1;
+	parent_bridge = &pcidev[br_devind];
 
 	/*
 	 * We don't support PCI-Express, no ARI, decode the slot of the device

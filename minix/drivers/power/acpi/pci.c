@@ -122,7 +122,13 @@ void do_get_irq(message *m)
 	unsigned dev = ((struct acpi_get_irq_req *)m)->dev;
 	unsigned pin = ((struct acpi_get_irq_req *)m)->pin;
 
-	assert(dev < PCI_MAX_DEVICES && pin < PCI_MAX_PINS);
+	if (dev >= PCI_MAX_DEVICES || pin >= PCI_MAX_PINS) {
+		printf("ACPI: bad get_irq request from %d: bus %u dev %u "
+			"pin %u (m_type 0x%x)\n", m->m_source, bus, dev, pin,
+			m->m_type);
+		((struct acpi_get_irq_resp *)m)->irq = -1;
+		return;
+	}
 
 	bridge = find_bridge(&pci_root_bridge, -1, -1, bus);
 
