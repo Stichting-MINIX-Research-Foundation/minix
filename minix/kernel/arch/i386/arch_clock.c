@@ -359,6 +359,16 @@ void context_stop_idle(void)
 	is_idle = get_cpu_var(cpu, cpu_is_idle);
 	get_cpu_var(cpu, cpu_is_idle) = 0;
 
+#ifdef CONFIG_SMP
+	/*
+	 * Idle runs on VM's page tables, but VM may have replaced them while
+	 * this CPU slept, and moved the local APIC mapping with them. Load the
+	 * current ones before the interrupt handler touches the APIC.
+	 */
+	if (is_idle)
+		switch_address_space(proc_addr(VM_PROC_NR));
+#endif
+
 	/*
 	 * Restart the timer before context_stop() takes the BKL: it is a local
 	 * APIC access that does not need the lock.
