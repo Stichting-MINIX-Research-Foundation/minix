@@ -188,7 +188,16 @@ void tss_init_msrs(unsigned cpu)
 		set_star_cpu(5);
 		set_star_cpu(6);
 		set_star_cpu(7);
-		assert(CONFIG_MAX_CPUS <= 8);
+		set_star_cpu(8);
+		set_star_cpu(9);
+		set_star_cpu(10);
+		set_star_cpu(11);
+		set_star_cpu(12);
+		set_star_cpu(13);
+		set_star_cpu(14);
+		set_star_cpu(15);
+		/* one ipc_entry_syscall_cpuN per cpu, see mpx.S */
+		assert(CONFIG_MAX_CPUS <= 16);
   	}
 }
 
