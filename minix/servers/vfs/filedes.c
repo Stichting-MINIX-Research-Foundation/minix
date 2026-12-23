@@ -420,7 +420,7 @@ close_filp(struct filp * f, int may_suspend)
  * cases, this function will always return OK.  It will never return another
  * error code, for reasons explained below.
  */
-  int r, rw;
+  int r, rw, sock_suspend;
   dev_t dev;
   struct vnode *vp;
 
@@ -431,6 +431,8 @@ close_filp(struct filp * f, int may_suspend)
   vp = f->filp_vno;
 
   r = OK;
+  sock_suspend = FALSE;
+  dev = NO_DEV;
 
   if (f->filp_count - 1 == 0 && f->filp_mode != FILP_CLOSED) {
 	/* Check to see if the file is special. */
@@ -472,15 +474,19 @@ close_filp(struct filp * f, int may_suspend)
 			if (f->filp_flags & O_NONBLOCK)
 				may_suspend = FALSE;
 
-			r = sdev_close(dev, may_suspend);
-
 			/*
-			 * Returning a non-OK error is a bad idea, because it
-			 * will leave the application wondering whether closing
-			 * the file descriptor actually succeeded.
+			 * A suspending close is sent at the very end, after
+			 * everything that may block this thread (put_vnode
+			 * below may wait for a file system).  The driver may
+			 * reply as soon as it gets the request, and the reply
+			 * resumes the process; if this thread were still busy
+			 * with the close then, a new call from the process
+			 * would find the old one still in progress.
 			 */
-			if (r != SUSPEND)
-				r = OK;
+			if (may_suspend)
+				sock_suspend = TRUE;
+			else
+				(void) sdev_close(dev, FALSE);
 		}
 
 		f->filp_mode = FILP_CLOSED;
@@ -514,6 +520,18 @@ close_filp(struct filp * f, int may_suspend)
   }
 
   mutex_unlock(&f->filp_lock);
+
+  if (sock_suspend) {
+	r = sdev_close(dev, TRUE /*may_suspend*/);
+
+	/*
+	 * Returning a non-OK error is a bad idea, because it will leave the
+	 * application wondering whether closing the file descriptor actually
+	 * succeeded.
+	 */
+	if (r != SUSPEND)
+		r = OK;
+  }
 
   return r;
 }
