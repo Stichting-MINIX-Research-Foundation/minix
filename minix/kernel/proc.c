@@ -1264,10 +1264,19 @@ field, caller->p_name, entry, priv(caller)->s_asynsize, priv(caller)->s_asyntab)
   } \
   			 } while(0)
 
+/* Store the result of an entry in the sender's table: only the result and
+ * then the flags, never the rest of the entry. As soon as the sender sees
+ * AMF_DONE it may reuse the slot for a new message; on SMP the sender can be
+ * running on another CPU while we write, so rewriting dst and msg after the
+ * flags would mix the old message into the new one.
+ */
 #define A_INSRT(entry) do {			\
-  if (data_copy(KERNEL, (vir_bytes) &tabent,	\
-  		caller_ptr->p_endpoint, table_v + (entry)*sizeof(asynmsg_t),\
-  		sizeof(tabent)) != OK) {	\
+  if (data_copy(KERNEL, (vir_bytes) &tabent.result,	\
+  		caller_ptr->p_endpoint, table_v + (entry)*sizeof(asynmsg_t) \
+  		+ offsetof(asynmsg_t, result), sizeof(tabent.result)) != OK || \
+      data_copy(KERNEL, (vir_bytes) &tabent.flags,	\
+  		caller_ptr->p_endpoint, table_v + (entry)*sizeof(asynmsg_t) \
+  		+ offsetof(asynmsg_t, flags), sizeof(tabent.flags)) != OK) { \
   			ASCOMPLAIN(caller_ptr, entry, "message entry");	\
 			/* Do NOT set r or goto asyn_error here! */ \
   }						\
