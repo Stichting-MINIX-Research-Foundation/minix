@@ -158,6 +158,73 @@ void proc_init(void)
 	}
 }
 
+#ifdef CONFIG_SMP
+/*
+ * How long an idle CPU keeps watching its run queues before it halts. Work
+ * that arrives meanwhile is picked up without an IPI and without the halt and
+ * wake-up, each of which costs a VM exit under virtualization.
+ */
+#define IDLE_POLL_US	50
+
+/*
+ * Returns 1 if a process waits in this CPU's run queues, 2 if another CPU
+ * waits for this one to handle a request (that needs the IPI, which only
+ * arrives once the CPU halts with interrupts enabled), 0 otherwise. Read
+ * without the BKL: only a hint, pick_proc() decides under the lock.
+ */
+static int idle_poll_check(unsigned cpu)
+{
+	int q;
+
+	if (smp_ipi_pending(cpu))
+		return 2;
+	for (q = 0; q < NR_SCHED_QUEUES; q++)
+		if (*(struct proc * volatile *)
+				&get_cpu_var(cpu, run_q_head)[q] != NULL)
+			return 1;
+	return 0;
+}
+
+/*
+ * Called by idle() without the BKL. Returns nonzero if work arrived, in which
+ * case the BKL has been taken again and idle() must return instead of halting.
+ */
+static int idle_poll(void)
+{
+	unsigned cpu = cpuid;
+	u64_t now, end;
+	int r;
+
+	read_tsc_64(&now);
+	end = now + cpu_get_freq(cpu) / (1000000 / IDLE_POLL_US);
+
+	get_cpulocal_var(idle_polling) = 1;
+	while (!(r = idle_poll_check(cpu))) {
+		read_tsc_64(&now);
+		if (now >= end)
+			break;
+		arch_pause();
+	}
+	get_cpulocal_var(idle_polling) = 0;
+
+	/*
+	 * enqueue() adds a process and then reads idle_polling; we clear
+	 * idle_polling and then read the queues. With a full barrier on both
+	 * sides, either we see the process or enqueue() sees that we are about
+	 * to halt and sends an IPI.
+	 */
+	mfence();
+	if (r == 0)
+		r = idle_poll_check(cpu);
+	if (r != 1)
+		return 0;
+
+	/* as an interrupt in idle would: stop idle accounting, take the BKL */
+	context_stop_idle();
+	return 1;
+}
+#endif
+
 static void switch_address_space_idle(void)
 {
 #ifdef CONFIG_SMP
@@ -205,6 +272,9 @@ static void idle(void)
 	context_stop(proc_addr(KERNEL));
 
 #ifdef CONFIG_SMP
+	if (idle_poll())
+		return;
+
 	/*
 	 * We don't need to keep time on APs as it is handled on the BSP.
 	 * Stopping the timer takes several local APIC accesses, a VM exit each
@@ -1654,7 +1724,10 @@ void enqueue(
    * process
    */
   else if (get_cpu_var(rp->p_cpu, cpu_is_idle)) {
-	  smp_schedule(rp->p_cpu);
+	  /* a cpu watching its run queues sees the process: see idle_poll() */
+	  mfence();
+	  if (!*(volatile int *) &get_cpu_var(rp->p_cpu, idle_polling))
+		  smp_schedule(rp->p_cpu);
   }
 #endif
 

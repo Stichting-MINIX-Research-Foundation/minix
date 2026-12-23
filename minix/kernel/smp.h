@@ -54,6 +54,7 @@ SPINLOCK_DECLARE(boot_lock)
 void wait_for_APs_to_finish_booting(void);
 void ap_boot_finished(unsigned cpu);
 void smp_shutdown_aps(void );
+int smp_ipi_pending(unsigned cpu);
 
 /* IPI handlers */
 void smp_ipi_halt_handler(void);

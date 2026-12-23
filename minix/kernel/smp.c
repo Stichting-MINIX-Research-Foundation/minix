@@ -65,6 +65,12 @@ void smp_schedule(unsigned cpu)
 	arch_send_smp_schedule_ipi(cpu);
 }
 
+/* does a request from another cpu wait for this cpu? */
+int smp_ipi_pending(unsigned cpu)
+{
+	return *(volatile u32_t *) &sched_ipi_data[cpu].flags != 0;
+}
+
 void smp_sched_handler(void);
 
 /*
