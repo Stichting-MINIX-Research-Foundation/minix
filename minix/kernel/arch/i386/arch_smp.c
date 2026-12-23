@@ -230,6 +230,9 @@ static void ap_finish_booting(void)
 
 	printf("CPU %d is up\n", cpu);
 
+	/* the SYSENTER/SYSCALL entry MSRs are per CPU, see tss_init_all() */
+	tss_init_msrs(cpu);
+
 	cpu_identify();
 
 	lapic_enable(cpu);
@@ -271,6 +274,13 @@ static void tss_init_all(void)
 
 	for(cpu = 0; cpu < ncpus ; cpu++)
 		tss_init(cpu, get_k_stack_top(cpu)); 
+
+	/*
+	 * tss_init() also set the entry MSRs, but of this CPU (the BSP), so
+	 * they now point at the stack of the last CPU. Set them again for the
+	 * BSP; each AP sets its own in ap_finish_booting().
+	 */
+	tss_init_msrs(apicid2cpuid[apicid()]);
 }
 
 static int discover_cpus(void)
