@@ -10,6 +10,7 @@
 #include "sched.h"
 #include "schedproc.h"
 #include <assert.h>
+#include <limits.h>
 #include <minix/com.h>
 #include <machine/archtypes.h>
 
@@ -34,22 +35,66 @@ static int schedule_process(struct schedproc * rmp, unsigned flags);
 #define schedule_process_migrate(p)	\
 	schedule_process(p, SCHEDULE_CHANGE_CPU)
 
-#define CPU_DEAD	-1
+/*
+ * A cpu the kernel refused to schedule on. Kept apart from cpu_proc: the
+ * count used to be set to -1 for this, and a count that went below zero
+ * made a working cpu look dead.
+ */
+static int cpu_dead[CONFIG_MAX_CPUS];
 
-#define cpu_is_available(c)	(cpu_proc[c] >= 0)
+#define cpu_is_available(c)	(!cpu_dead[c])
 
 #define DEFAULT_USER_TIME_SLICE 200
 
 /* processes created by RS are sysytem processes */
 #define is_system_proc(p)	((p)->parent == RS_PROC_NR)
 
-static unsigned cpu_proc[CONFIG_MAX_CPUS];
+static int cpu_proc[CONFIG_MAX_CPUS];
+
+/*
+ * Balance periods elapsed. A process that used up its quantum in this period
+ * or in the previous one counts as busy: it wants the cpu.
+ */
+static unsigned balance_gen = 1;
+
+#ifdef CONFIG_SMP
+/*
+ * Move a busy user process to the cpu with the fewest busy processes, if its
+ * own cpu has at least two more. Returns 1 if rmp->cpu changed.
+ */
+static int move_if_unbalanced(struct schedproc * rmp)
+{
+	unsigned load[CONFIG_MAX_CPUS] = { 0 };
+	unsigned c, best;
+	struct schedproc *p;
+
+	for (p = schedproc; p < &schedproc[NR_PROCS]; p++) {
+		if ((p->flags & IN_USE) && !is_system_proc(p) &&
+		    p->busy_gen + 1 >= balance_gen &&
+		    p->cpu < machine.processors_count)
+			load[p->cpu]++;
+	}
+
+	best = rmp->cpu;
+	for (c = 0; c < machine.processors_count; c++) {
+		if (cpu_is_available(c) && load[c] < load[best])
+			best = c;
+	}
+	if (best == rmp->cpu || load[rmp->cpu] < load[best] + 2)
+		return 0;
+
+	cpu_proc[rmp->cpu]--;
+	cpu_proc[best]++;
+	rmp->cpu = best;
+	return 1;
+}
+#endif
 
 static void pick_cpu(struct schedproc * proc)
 {
 #ifdef CONFIG_SMP
 	unsigned cpu, c;
-	unsigned cpu_load = (unsigned) -1;
+	int cpu_load = INT_MAX;
 	
 	if (machine.processors_count == 1) {
 		proc->cpu = machine.bsp_id;
@@ -62,13 +107,19 @@ static void pick_cpu(struct schedproc * proc)
 		return;
 	}
 
-	/* if no other cpu available, try BSP */
+	/*
+	 * Pick the cpu with the fewest user processes. The boot cpu is a
+	 * candidate too: it runs the system processes, which do not count
+	 * here, so on a tie the other cpus win. With 2 cpus, leaving the boot
+	 * cpu out would put every user process on the same cpu.
+	 */
 	cpu = machine.bsp_id;
 	for (c = 0; c < machine.processors_count; c++) {
 		/* skip dead cpus */
 		if (!cpu_is_available(c))
 			continue;
-		if (c != machine.bsp_id && cpu_load > cpu_proc[c]) {
+		if (cpu_proc[c] < cpu_load ||
+		    (cpu_proc[c] == cpu_load && cpu == machine.bsp_id)) {
 			cpu_load = cpu_proc[c];
 			cpu = c;
 		}
@@ -100,6 +151,15 @@ int do_noquantum(message *m_ptr)
 		rmp->priority += 1; /* lower priority */
 	}
 
+#ifdef CONFIG_SMP
+	rmp->busy_gen = balance_gen;
+	if (machine.processors_count > 1 && !is_system_proc(rmp) &&
+	    move_if_unbalanced(rmp)) {
+		rv = schedule_process(rmp, SCHEDULE_CHANGE_ALL);
+		return rv;
+	}
+#endif
+
 	if ((rv = schedule_process_local(rmp)) != OK) {
 		return rv;
 	}
@@ -127,7 +187,9 @@ int do_stop_scheduling(message *m_ptr)
 
 	rmp = &schedproc[proc_nr_n];
 #ifdef CONFIG_SMP
-	cpu_proc[rmp->cpu]--;
+	/* system processes are not counted, see pick_cpu() */
+	if (!is_system_proc(rmp) && cpu_proc[rmp->cpu] > 0)
+		cpu_proc[rmp->cpu]--;
 #endif
 	rmp->flags = 0; /*&= ~IN_USE;*/
 
@@ -161,6 +223,7 @@ int do_start_scheduling(message *m_ptr)
 	rmp->endpoint     = m_ptr->m_lsys_sched_scheduling_start.endpoint;
 	rmp->parent       = m_ptr->m_lsys_sched_scheduling_start.parent;
 	rmp->max_priority = m_ptr->m_lsys_sched_scheduling_start.maxprio;
+	rmp->busy_gen     = 0;
 	if (rmp->max_priority >= NR_SCHED_QUEUES) {
 		return EINVAL;
 	}
@@ -226,7 +289,7 @@ int do_start_scheduling(message *m_ptr)
 	pick_cpu(rmp);
 	while ((rv = schedule_process(rmp, SCHEDULE_CHANGE_ALL)) == EBADCPU) {
 		/* don't try this CPU ever again */
-		cpu_proc[rmp->cpu] = CPU_DEAD;
+		cpu_dead[rmp->cpu] = 1;
 		pick_cpu(rmp);
 	}
 
@@ -299,8 +362,11 @@ static int schedule_process(struct schedproc * rmp, unsigned flags)
 	int err;
 	int new_prio, new_quantum, new_cpu, niced;
 
-	pick_cpu(rmp);
-
+	/*
+	 * The cpu is chosen by do_start_scheduling() and changed only by the
+	 * load balancing. Picking it again here on every call counted the
+	 * process once more each time and undid the balancing.
+	 */
 	if (flags & SCHEDULE_CHANGE_PRIO)
 		new_prio = rmp->priority;
 	else
@@ -354,6 +420,8 @@ void balance_queues(void)
 {
 	struct schedproc *rmp;
 	int r, proc_nr;
+
+	balance_gen++;
 
 	for (proc_nr=0, rmp=schedproc; proc_nr < NR_PROCS; proc_nr++, rmp++) {
 		if (rmp->flags & IN_USE) {
