@@ -563,6 +563,21 @@ void arch_proc_setcontext(struct proc *p, struct stackframe_s *state,
 	p->p_seg.p_kern_trap_style = trap_style;
 }
 
+/*
+ * Called from the interrupt handlers, see RETRY_SYSEXIT in sconst.h: an
+ * interrupt arrived at the sysexit of restore_user_context_sysenter(), after
+ * restore_user_context() had cleared the trap style. Restore it and return to
+ * the process again.
+ */
+void retry_sysexit(void)
+{
+	struct proc *p = get_cpulocal_var(proc_ptr);
+
+	p->p_seg.p_kern_trap_style = KTS_SYSENTER;
+	switch_to_user();
+	NOT_REACHABLE;
+}
+
 void restore_user_context(struct proc *p)
 {
 	int trap_style = p->p_seg.p_kern_trap_style;

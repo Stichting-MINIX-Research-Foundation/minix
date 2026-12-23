@@ -90,6 +90,7 @@ IMPORT(multiboot_init)
 	PIC_IRQ_HANDLER(irq)						;\
 	movb	$END_OF_INT, %al					;\
 	outb	$INT_CTL	/* reenable interrupts in master pic */	;\
+	RETRY_SYSEXIT(8*4(%esp))					;\
 	SKIP_IDLE_HLT(8*4(%esp))					;\
 	CLEAR_IF(10*4(%esp))						;\
 	popa								;\
@@ -153,6 +154,7 @@ ENTRY(hwint07)
 	movb	$END_OF_INT, %al					;\
 	outb	$INT_CTL	/* reenable interrupts in master pic */	;\
 	outb	$INT2_CTL	/* reenable slave 8259		  */	;\
+	RETRY_SYSEXIT(8*4(%esp))					;\
 	SKIP_IDLE_HLT(8*4(%esp))					;\
 	CLEAR_IF(10*4(%esp))						;\
 	popa								;\
@@ -407,10 +409,19 @@ ENTRY(restore_user_context_sysenter)
 
         /* restore PSW */
         movl    PSWREG(%ebp), %edi      /* load desired PSW to EDI */
+	andl	$~0x200, %edi		/* but keep IF clear, see below */
         push    %edi
         popf
 
+	/*
+	 * Interrupts must stay disabled until the sti, whose shadow covers the
+	 * sysexit. The saved PSW may have IF set; restoring it with popf
+	 * would let an interrupt in before the sysexit, while the kernel
+	 * has already released the big kernel lock.
+	 */
 	sti				/* enable interrupts */
+.globl _C_LABEL(restore_user_context_sysexit)	/* see RETRY_SYSEXIT in sconst.h */
+_C_LABEL(restore_user_context_sysexit):
 	sysexit				/* jump to EIP in user */
 
 ENTRY(restore_user_context_syscall)
@@ -423,6 +434,7 @@ ENTRY(restore_user_context_syscall)
 
         /* restore PSW (before we switch to user stack!) */
         movl    PSWREG(%ebp), %edi      /* load desired PSW to EDI */
+	andl	$~0x200, %edi		/* keep IF clear: sysret sets it */
         push    %edi
         popf
 

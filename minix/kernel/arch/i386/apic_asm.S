@@ -30,6 +30,7 @@ ENTRY(apic_hwint##irq)							\
 	pusha								;\
 	call	_C_LABEL(context_stop_idle)				;\
 	APIC_IRQ_HANDLER(irq)						;\
+	RETRY_SYSEXIT(8*4(%esp))					;\
 	SKIP_IDLE_HLT(8*4(%esp))					;\
 	CLEAR_IF(10*4(%esp))						;\
 	popa								;\
@@ -60,6 +61,7 @@ ENTRY(apic_hwint##irq)							\
 	pusha								;\
 	call	_C_LABEL(context_stop_idle)				;\
 	LAPIC_INTR_HANDLER(func)					;\
+	RETRY_SYSEXIT(8*4(%esp))					;\
 	SKIP_IDLE_HLT(8*4(%esp))					;\
 	CLEAR_IF(10*4(%esp))						;\
 	popa								;\

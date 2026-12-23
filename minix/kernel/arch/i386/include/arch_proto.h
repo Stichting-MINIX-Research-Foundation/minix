@@ -50,6 +50,7 @@ void simd_exception(void);
 void restore_user_context_int(struct proc *);
 void restore_user_context_sysenter(struct proc *);
 void restore_user_context_syscall(struct proc *);
+void retry_sysexit(void);
 
 /* Software interrupt handlers, in numerical order. */
 void trp(void);
