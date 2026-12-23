@@ -11,4 +11,6 @@ CPPFLAGS+=	-DPACKAGE_VERSION=\"${PACKAGE_VERSION}\"
 
 CWARNFLAGS.clang+=	-Wno-parentheses
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"

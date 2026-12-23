@@ -48,4 +48,13 @@ CPPFLAGS+=	-DXORG_VERSION_CURRENT=${XORG_VERSION_CURRENT}
 .PATH:	${X11SRCDIR.${DRIVER}}/src
 .PATH:	${X11SRCDIR.${DRIVER}}/man
 
+# Drivers that take the address of vgaHW* functions get R_386_GLOB_DAT
+# relocations against them, which ld.elf_so resolves when the module is
+# loaded, before the driver asks the server for the vgahw module. Make
+# libvgahw a dependency of the module, so that it is loaded first.
+.if defined(DRIVER_NEEDS_VGAHW) && ${DRIVER_NEEDS_VGAHW} == "yes"
+LDADD+=		-L${DESTDIR}${X11USRLIBDIR}/modules -lvgahw
+LDFLAGS+=	-Wl,-rpath,${X11USRLIBDIR}/modules
+.endif
+
 .include <bsd.lib.mk>

@@ -17,4 +17,6 @@ COPTS.trident_driver.c=	-Wno-error	# XXX xf86dgastr.h
 
 CWARNFLAGS.clang+=	-Wno-return-type -Wno-empty-body
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"

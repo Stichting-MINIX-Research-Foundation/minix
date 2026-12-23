@@ -24,4 +24,6 @@ CPPFLAGS+=	-DHAVE_XAA_H
 
 CWARNFLAGS.clang+=	-Wno-parentheses
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"

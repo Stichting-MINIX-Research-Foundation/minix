@@ -12,6 +12,8 @@ MAN=		siliconmotion.4
 
 CPPFLAGS+=	-DHAVE_XAA_H -DHAVE_XMODES -DHAVE_XEXTPROTO_71
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"
 
 XORG_PKG_VER_PROG=	${DRIVER}

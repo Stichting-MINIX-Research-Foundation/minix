@@ -19,4 +19,6 @@ CPPFLAGS.ct_accelhi.c=	-DCHIPS_MMIO -DCHIPS_HIQV -I${X11SRCDIR.${DRIVER}}/src
 BUILDSYMLINKS=	ct_accel.c ct_accelmm.c \
 		ct_accel.c ct_accelhi.c
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"
