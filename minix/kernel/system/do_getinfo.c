@@ -78,15 +78,17 @@ int do_getinfo(struct proc * caller, message * m_ptr)
 	 * Copy only the CPUs that are present, and no more than the caller's
 	 * buffer holds. Callers size their buffer with their own
 	 * CONFIG_MAX_CPUS, which may be smaller than the kernel's: copying
-	 * the whole array would overrun it.
+	 * the whole array would overrun it. Binaries built before the caller
+	 * passed its buffer size send a size of 0; they all expect one entry.
 	 */
 #ifdef CONFIG_SMP
         length = ncpus * sizeof(cpu_info[0]);
 #else
         length = sizeof(cpu_info[0]);
 #endif
-	if (m_ptr->m_lsys_krn_sys_getinfo.val_len > 0 &&
-	    length > m_ptr->m_lsys_krn_sys_getinfo.val_len) {
+	if (m_ptr->m_lsys_krn_sys_getinfo.val_len == 0)
+		length = sizeof(cpu_info[0]);
+	else if (length > m_ptr->m_lsys_krn_sys_getinfo.val_len) {
 		length = m_ptr->m_lsys_krn_sys_getinfo.val_len;
 		length -= length % sizeof(cpu_info[0]);
 	}
