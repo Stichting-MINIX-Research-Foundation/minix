@@ -1,6 +1,11 @@
 #ifndef _BITMAP_H
 #define _BITMAP_H
 
+#ifndef __ASSEMBLY__
+#include <sys/types.h>	/* bitchunk_t */
+#include <limits.h>	/* CHAR_BIT */
+#endif
+
 /* Bit map operations to manipulate bits of a simple mask variable. */
 #define bit_set(mask, n)	((mask) |= (1 << (n)))
 #define bit_unset(mask, n)	((mask) &= ~(1 << (n)))
