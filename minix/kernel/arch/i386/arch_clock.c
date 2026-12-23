@@ -136,7 +136,7 @@ int init_local_timer(unsigned freq)
 		unsigned cpu = cpuid;
 		tsc_per_ms[cpu] = (unsigned)(cpu_get_freq(cpu) / 1000);
 		tsc_per_tick[cpu] = (unsigned)(cpu_get_freq(cpu) / system_hz);
-		lapic_set_timer_one_shot(1000000 / system_hz);
+		lapic_set_timer_periodic(system_hz);
 	} else {
 		DEBUGBASIC(("Initiating legacy i8253 timer\n"));
 #else

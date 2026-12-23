@@ -572,6 +572,14 @@ void lapic_set_timer_one_shot(const u32_t usec)
 	lapic_write(LAPIC_LVTTR, lvtt);
 }
 
+/*
+ * Set by lapic_stop_timer(), cleared when the timer is programmed again. The
+ * timer runs in periodic mode, so lapic_restart_timer() only has work to do
+ * after a stop: it no longer reads the current count register on every return
+ * to userspace, a read that costs a VM exit under virtualization.
+ */
+static int lapic_timer_stopped[CONFIG_MAX_CPUS];
+
 void lapic_set_timer_periodic(const unsigned freq)
 {
 	/* sleep in micro seconds */
@@ -589,6 +597,7 @@ void lapic_set_timer_periodic(const unsigned freq)
 	lapic_write(LAPIC_LVTTR, lvtt);
 
 	lapic_write(LAPIC_TIMER_ICR, lapic_ticks_per_clock_tick);
+	lapic_timer_stopped[cpu] = 0;
 }
 
 void lapic_stop_timer(void)
@@ -599,13 +608,14 @@ void lapic_stop_timer(void)
 	/* zero the current counter so it can be restarted again */
 	lapic_write(LAPIC_TIMER_ICR, 0);
 	lapic_write(LAPIC_TIMER_CCR, 0);
+	lapic_timer_stopped[cpuid] = 1;
 }
 
 void lapic_restart_timer(void)
 {
-	/* restart the timer only if the counter reached zero, i.e. expired */
-	if (lapic_read(LAPIC_TIMER_CCR) == 0)
-		lapic_set_timer_one_shot(1000000/system_hz);
+	/* restart the timer only if it was stopped */
+	if (lapic_timer_stopped[cpuid])
+		lapic_set_timer_periodic(system_hz);
 }
 
 void lapic_microsec_sleep(unsigned count)
