@@ -1,0 +1,11 @@
+diff -rNU3 dist.orig/gold/errors.h dist/gold/errors.h
+--- dist.orig/gold/errors.h	2011-06-08 01:43:28.000000000 -0300
++++ dist/gold/errors.h	2026-12-18 10:23:12.000000000 -0300
+@@ -24,6 +24,7 @@
+ #define GOLD_ERRORS_H
+ 
+ #include <cstdarg>
++#include <string>
+ 
+ #include "gold-threads.h"
+ 
