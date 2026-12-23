@@ -359,10 +359,14 @@ void context_stop_idle(void)
 	is_idle = get_cpu_var(cpu, cpu_is_idle);
 	get_cpu_var(cpu, cpu_is_idle) = 0;
 
-	context_stop(get_cpulocal_var_ptr(idle_proc));
-
+	/*
+	 * Restart the timer before context_stop() takes the BKL: it is a local
+	 * APIC access that does not need the lock.
+	 */
 	if (is_idle)
 		restart_local_timer();
+
+	context_stop(get_cpulocal_var_ptr(idle_proc));
 #if SPROFILE
 	if (sprofiling)
 		get_cpulocal_var(idle_interrupted) = 1;
