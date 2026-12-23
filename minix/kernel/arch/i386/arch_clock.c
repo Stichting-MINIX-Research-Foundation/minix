@@ -245,7 +245,8 @@ void context_stop(struct proc * p)
 
 		bkl_ticks[cpu] = bkl_ticks[cpu] + tsc - bkl_tsc;
 		bkl_tries[cpu]++;
-		bkl_succ[cpu] += !(!(succ == 0));
+		/* the lock was free if the next and served tickets matched */
+		bkl_succ[cpu] += !(((succ >> 16) ^ succ) & 0xffff);
 
 		p->p_cycles = p->p_cycles + tsc - *__tsc_ctr_switch;
 
