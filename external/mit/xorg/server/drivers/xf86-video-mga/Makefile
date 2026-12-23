@@ -34,4 +34,6 @@ CPPFLAGS.mga_dacG.c=	-Wno-error	# XXX fix me please
 
 CWARNFLAGS.clang+=	-Wno-conversion -Wno-format -Wno-empty-body
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"

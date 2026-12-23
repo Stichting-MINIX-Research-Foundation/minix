@@ -31,4 +31,6 @@ CPPFLAGS.savage_exa.c=		-Wno-error	# volatile -> mempcy
 CWARNFLAGS.clang+=	-Wno-parentheses -Wno-format \
 			-Wno-constant-logical-operand
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"

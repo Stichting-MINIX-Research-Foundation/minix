@@ -9,4 +9,6 @@ MAN=		i740.4
 
 CPPFLAGS+=	-DHAVE_XAA_H
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"

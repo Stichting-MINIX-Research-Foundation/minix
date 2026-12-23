@@ -31,4 +31,6 @@ CPPFLAGS+=	-DHAVE_UNISTD_H -Wno-deprecated-declarations
 COPTS.init.c=          -Wno-array-bounds
 COPTS.vb_setmode.c=    -Wno-array-bounds
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"

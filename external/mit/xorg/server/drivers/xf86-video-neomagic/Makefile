@@ -12,4 +12,6 @@ COPTS.neo_driver.c=	-Wno-error	# XXX xf86dgastr.h
 
 CPPFLAGS+=	-DHAVE_XAA_H
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"

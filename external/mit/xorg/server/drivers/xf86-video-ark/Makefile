@@ -11,4 +11,6 @@ CPPFLAGS+=	-DHAVE_XAA_H
 #LSC: Clang/Minix3
 NOCLANGERROR?=	yes
 
+DRIVER_NEEDS_VGAHW=	yes
+
 .include "../Makefile.xf86-driver"
