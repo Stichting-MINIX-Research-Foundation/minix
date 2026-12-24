@@ -59,18 +59,14 @@ void bsp_finish_booting(void)
 
 #ifdef CONFIG_SMP
   /*
-   * PM and VFS sit on the path of most system calls, as does VM. Each one
-   * serves one request at a time, but they can work in parallel with each
-   * other: give PM and VFS a CPU of their own when there are enough. Their
-   * scheduling stays in the kernel; the user processes spread by SCHED run
-   * at a lower priority.
-   *
-   * VM stays on the boot CPU. When it enables paging, the kernel moves the
-   * local APIC to a new virtual address; a CPU still running on the boot
-   * page tables at that moment would send its next EOI to the wrong place.
+   * VM, PM and VFS sit on the path of most system calls. Each one serves one
+   * request at a time, but they can work in parallel with each other and
+   * with the rest of the boot processes: give each a CPU of its own when
+   * there are enough. Their scheduling stays in the kernel; the user
+   * processes spread by SCHED run at a lower priority.
    */
-  if (ncpus >= 3) {
-	static const int spread[] = { PM_PROC_NR, VFS_PROC_NR };
+  if (ncpus >= 4) {
+	static const int spread[] = { PM_PROC_NR, VFS_PROC_NR, VM_PROC_NR };
 	unsigned k, cpu;
 
 	for (k = 0; k < sizeof(spread) / sizeof(spread[0]); k++) {
