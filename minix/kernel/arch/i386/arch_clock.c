@@ -345,6 +345,7 @@ void context_stop(struct proc * p)
 #ifdef CONFIG_SMP
 	if(must_bkl_unlock) {
 		BKL_UNLOCK();
+		smp_flush_sched_ipis();
 	}
 #endif
 }
