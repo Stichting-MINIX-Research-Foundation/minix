@@ -62,7 +62,32 @@ void smp_ipi_halt_handler(void)
 
 void smp_schedule(unsigned cpu)
 {
-	arch_send_smp_schedule_ipi(cpu);
+	/*
+	 * Sending an IPI is a slow local APIC access (a VM exit under
+	 * virtualization). The woken CPU needs the BKL anyway, so only note the
+	 * CPU here and send the IPI once this CPU has released the BKL, in
+	 * smp_flush_sched_ipis().
+	 */
+	get_cpulocal_var(sched_ipi_mask) |= 1U << cpu;
+}
+
+void smp_flush_sched_ipis(void)
+{
+	unsigned mask, cpu;
+
+	mask = get_cpulocal_var(sched_ipi_mask);
+	if (!mask)
+		return;
+	get_cpulocal_var(sched_ipi_mask) = 0;
+	for (cpu = 0; mask; cpu++, mask >>= 1)
+		if (mask & 1)
+			arch_send_smp_schedule_ipi(cpu);
+}
+
+/* does a request from another cpu wait for this cpu? */
+int smp_ipi_pending(unsigned cpu)
+{
+	return *(volatile u32_t *) &sched_ipi_data[cpu].flags != 0;
 }
 
 void smp_sched_handler(void);
@@ -151,6 +176,26 @@ void smp_schedule_migrate_proc(struct proc * p, unsigned dest_cpu)
 	/* assign the new cpu and let the process run again */
 	p->p_cpu = dest_cpu;
 	RTS_UNSET(p, RTS_PROC_STOP);
+}
+
+/*
+ * Save the FPU state of a process that is about to change cpus while it is
+ * not running, so that the new cpu does not restore a stale copy. The state
+ * may still live in the registers of the cpu the process last ran on.
+ */
+void smp_schedule_save_fpu(struct proc * p)
+{
+	if (!proc_used_fpu(p))
+		return;
+
+	if (p->p_cpu == cpuid) {
+		if (get_cpulocal_var(fpu_owner) == p) {
+			disable_fpu_exception();
+			save_local_fpu(p, FALSE /*retain*/);
+			release_fpu(p);
+		}
+	} else
+		smp_schedule_sync(p, SCHED_IPI_SAVE_CTX);
 }
 
 void smp_sched_handler(void)

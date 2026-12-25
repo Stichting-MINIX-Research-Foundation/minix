@@ -13,6 +13,7 @@
 #include <machine/cmos.h>
 #include <machine/bios.h>
 
+#include "kernel/kernel.h"
 #include "kernel/spinlock.h"
 #include "kernel/smp.h"
 #include "apic.h"
@@ -229,6 +230,18 @@ static void ap_finish_booting(void)
 
 	printf("CPU %d is up\n", cpu);
 
+	/*
+	 * By now the BSP has usually enabled paging, and lapic_addr is the
+	 * virtual address VM mapped the local APIC at. Only VM's page tables
+	 * map it: the boot page table this CPU still runs on maps it to plain
+	 * memory, and the APIC set up below would stay disabled, deaf to IPIs.
+	 */
+	if (lapic_addr_vaddr && lapic_addr == lapic_addr_vaddr)
+		switch_address_space(proc_addr(VM_PROC_NR));
+
+	/* the SYSENTER/SYSCALL entry MSRs are per CPU, see tss_init_all() */
+	tss_init_msrs(cpu);
+
 	cpu_identify();
 
 	lapic_enable(cpu);
@@ -270,6 +283,13 @@ static void tss_init_all(void)
 
 	for(cpu = 0; cpu < ncpus ; cpu++)
 		tss_init(cpu, get_k_stack_top(cpu)); 
+
+	/*
+	 * tss_init() also set the entry MSRs, but of this CPU (the BSP), so
+	 * they now point at the stack of the last CPU. Set them again for the
+	 * BSP; each AP sets its own in ap_finish_booting().
+	 */
+	tss_init_msrs(apicid2cpuid[apicid()]);
 }
 
 static int discover_cpus(void)

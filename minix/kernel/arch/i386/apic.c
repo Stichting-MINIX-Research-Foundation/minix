@@ -515,9 +515,39 @@ static void apic_calibrate_clocks(unsigned cpu)
 	tsc_delta = tsc1 - tsc0;
 
 	lapic_bus_freq[cpuid] = system_hz * lapic_delta / (PROBE_TICKS - 1);
-	BOOT_VERBOSE(printf("APIC bus freq %u MHz\n",
-				lapic_bus_freq[cpuid] / 1000000));
 	cpu_freq = (tsc_delta / (PROBE_TICKS - 1)) * make64(system_hz, 0);
+
+	/*
+	 * Measure the APIC timer again, now against the TSC over a busy-waited
+	 * 10 ms. Under KVM the count read in the PIT interrupts above advanced
+	 * about 7 times slower than the timer later runs, so every clock tick
+	 * came 7 times too early and the system clock ran 7 times too fast.
+	 */
+	{
+		u64_t t0, t1, wait = cpu_freq / 100;
+		u32_t c0, c1;
+
+		lapic_write(LAPIC_TIMER_DCR, APIC_TDCR_1);
+		lapic_write(LAPIC_TIMER_ICR, 0xffffffff);
+		read_tsc_64(&t0);
+		c0 = lapic_read(LAPIC_TIMER_CCR);
+		do {
+			read_tsc_64(&t1);
+		} while (t1 - t0 < wait);
+		c1 = lapic_read(LAPIC_TIMER_CCR);
+
+		if (c1 < c0 && t1 > t0) {
+			u64_t f = (u64_t)(c0 - c1) * cpu_freq / (t1 - t0);
+			BOOT_VERBOSE(printf("APIC bus freq %u MHz (PIT probe "
+				"said %u MHz)\n", (unsigned) (f / 1000000),
+				lapic_bus_freq[cpuid] / 1000000));
+			lapic_bus_freq[cpuid] = (u32_t) f;
+		} else {
+			BOOT_VERBOSE(printf("APIC bus freq %u MHz\n",
+				lapic_bus_freq[cpuid] / 1000000));
+		}
+	}
+
 	cpu_set_freq(cpuid, cpu_freq);
 	cpu_info[cpuid].freq = (unsigned long)(cpu_freq / 1000000);
 	BOOT_VERBOSE(cpu_print_freq(cpuid));
@@ -542,6 +572,14 @@ void lapic_set_timer_one_shot(const u32_t usec)
 	lapic_write(LAPIC_LVTTR, lvtt);
 }
 
+/*
+ * Set by lapic_stop_timer(), cleared when the timer is programmed again. The
+ * timer runs in periodic mode, so lapic_restart_timer() only has work to do
+ * after a stop: it no longer reads the current count register on every return
+ * to userspace, a read that costs a VM exit under virtualization.
+ */
+static int lapic_timer_stopped[CONFIG_MAX_CPUS];
+
 void lapic_set_timer_periodic(const unsigned freq)
 {
 	/* sleep in micro seconds */
@@ -559,6 +597,7 @@ void lapic_set_timer_periodic(const unsigned freq)
 	lapic_write(LAPIC_LVTTR, lvtt);
 
 	lapic_write(LAPIC_TIMER_ICR, lapic_ticks_per_clock_tick);
+	lapic_timer_stopped[cpu] = 0;
 }
 
 void lapic_stop_timer(void)
@@ -569,13 +608,14 @@ void lapic_stop_timer(void)
 	/* zero the current counter so it can be restarted again */
 	lapic_write(LAPIC_TIMER_ICR, 0);
 	lapic_write(LAPIC_TIMER_CCR, 0);
+	lapic_timer_stopped[cpuid] = 1;
 }
 
 void lapic_restart_timer(void)
 {
-	/* restart the timer only if the counter reached zero, i.e. expired */
-	if (lapic_read(LAPIC_TIMER_CCR) == 0)
-		lapic_set_timer_one_shot(1000000/system_hz);
+	/* restart the timer only if it was stopped */
+	if (lapic_timer_stopped[cpuid])
+		lapic_set_timer_periodic(system_hz);
 }
 
 void lapic_microsec_sleep(unsigned count)

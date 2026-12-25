@@ -54,6 +54,8 @@ SPINLOCK_DECLARE(boot_lock)
 void wait_for_APs_to_finish_booting(void);
 void ap_boot_finished(unsigned cpu);
 void smp_shutdown_aps(void );
+int smp_ipi_pending(unsigned cpu);
+void smp_flush_sched_ipis(void);
 
 /* IPI handlers */
 void smp_ipi_halt_handler(void);
@@ -68,6 +70,7 @@ void smp_schedule_vminhibit(struct proc * p);
 void smp_schedule_stop_proc_save_ctx(struct proc * p);
 /* migrate the full context of a process to the destination CPU */
 void smp_schedule_migrate_proc(struct proc * p, unsigned dest_cpu);
+void smp_schedule_save_fpu(struct proc * p);
 
 void arch_send_smp_schedule_ipi(unsigned cpu);
 void arch_smp_halt_cpu(void);

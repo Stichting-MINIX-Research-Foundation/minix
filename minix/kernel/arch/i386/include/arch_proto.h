@@ -64,6 +64,14 @@ void ipc_entry_syscall_cpu4(void);
 void ipc_entry_syscall_cpu5(void);
 void ipc_entry_syscall_cpu6(void);
 void ipc_entry_syscall_cpu7(void);
+void ipc_entry_syscall_cpu8(void);
+void ipc_entry_syscall_cpu9(void);
+void ipc_entry_syscall_cpu10(void);
+void ipc_entry_syscall_cpu11(void);
+void ipc_entry_syscall_cpu12(void);
+void ipc_entry_syscall_cpu13(void);
+void ipc_entry_syscall_cpu14(void);
+void ipc_entry_syscall_cpu15(void);
 void kernel_call_entry_orig(void);
 void kernel_call_entry_um(void);
 void level0_call(void);
@@ -248,6 +256,7 @@ reg_t read_ebp(void);
  * sets up TSS for a cpu and assigns kernel stack and cpu id
  */
 int tss_init(unsigned cpu, void * kernel_stack);
+void tss_init_msrs(unsigned cpu);
 
 void int_gate_idt(unsigned vec_nr, vir_bytes offset, unsigned dpl_type);
 

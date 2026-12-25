@@ -136,7 +136,7 @@ int init_local_timer(unsigned freq)
 		unsigned cpu = cpuid;
 		tsc_per_ms[cpu] = (unsigned)(cpu_get_freq(cpu) / 1000);
 		tsc_per_tick[cpu] = (unsigned)(cpu_get_freq(cpu) / system_hz);
-		lapic_set_timer_one_shot(1000000 / system_hz);
+		lapic_set_timer_periodic(system_hz);
 	} else {
 		DEBUGBASIC(("Initiating legacy i8253 timer\n"));
 #else
@@ -245,7 +245,8 @@ void context_stop(struct proc * p)
 
 		bkl_ticks[cpu] = bkl_ticks[cpu] + tsc - bkl_tsc;
 		bkl_tries[cpu]++;
-		bkl_succ[cpu] += !(!(succ == 0));
+		/* the lock was free if the next and served tickets matched */
+		bkl_succ[cpu] += !(((succ >> 16) ^ succ) & 0xffff);
 
 		p->p_cycles = p->p_cycles + tsc - *__tsc_ctr_switch;
 
@@ -344,6 +345,7 @@ void context_stop(struct proc * p)
 #ifdef CONFIG_SMP
 	if(must_bkl_unlock) {
 		BKL_UNLOCK();
+		smp_flush_sched_ipis();
 	}
 #endif
 }
@@ -358,10 +360,24 @@ void context_stop_idle(void)
 	is_idle = get_cpu_var(cpu, cpu_is_idle);
 	get_cpu_var(cpu, cpu_is_idle) = 0;
 
-	context_stop(get_cpulocal_var_ptr(idle_proc));
+#ifdef CONFIG_SMP
+	/*
+	 * Idle runs on VM's page tables, but VM may have replaced them while
+	 * this CPU slept, and moved the local APIC mapping with them. Load the
+	 * current ones before the interrupt handler touches the APIC.
+	 */
+	if (is_idle)
+		switch_address_space(proc_addr(VM_PROC_NR));
+#endif
 
+	/*
+	 * Restart the timer before context_stop() takes the BKL: it is a local
+	 * APIC access that does not need the lock.
+	 */
 	if (is_idle)
 		restart_local_timer();
+
+	context_stop(get_cpulocal_var_ptr(idle_proc));
 #if SPROFILE
 	if (sprofiling)
 		get_cpulocal_var(idle_interrupted) = 1;

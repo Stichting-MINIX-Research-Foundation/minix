@@ -612,6 +612,14 @@ ENTRY(__switch_address_space)
 	je	0f
 
 	/*
+	 * record in ptproc whose page tables are loaded, also when they already
+	 * are: an AP starts on the boot page tables, which early processes
+	 * such as VM still use, and would otherwise run them with ptproc unset
+	 */
+	mov	8(%esp), %ecx
+	mov	%edx, (%ecx)
+
+	/*
 	 * test if the cr3 is loaded with the current value to avoid unnecessary
 	 * TLB flushes
 	 */
@@ -619,9 +627,6 @@ ENTRY(__switch_address_space)
 	cmp	%ecx, %eax
 	je	0f
 	mov	%eax, %cr3
-	/* get ptproc */
-	mov	8(%esp), %eax
-	mov	%edx, (%eax)
 0:
 	ret
 
@@ -723,47 +728,43 @@ ENTRY(smp_get_cores)
 /*				arch_spinlock_lock				    */
 /*===========================================================================*/
 /* void arch_spinlock_lock (u32_t  *lock_data)
- * {
- * 	while (test_and_set(lock_data) == 1)
- *		while (*lock_data == 1)
- *			;
- * }
- * eax register is clobbered.
+ *
+ * A ticket lock: the high 16 bits of the lock word hold the next ticket to
+ * hand out, the low 16 bits the ticket being served, so 0 still means free.
+ * A CPU takes a ticket with one atomic add and spins until it is served, so
+ * the CPUs get the lock in the order they asked for it.
+ *
+ * It replaces a test-and-set lock with exponential backoff of up to 65536
+ * pause instructions (milliseconds on recent CPUs). Under contention a CPU
+ * that had backed off far missed every release, and the boot CPU, which runs
+ * VM, PM and VFS, spent most of its time waiting for the big kernel lock.
+ * eax, ecx and edx are clobbered.
  */
 ENTRY(arch_spinlock_lock)
 	mov	4(%esp), %eax
-	mov	$1, %edx
-2:
-	mov	$1, %ecx
-	xchg	%ecx, (%eax)
-	test	%ecx, %ecx
-	je	0f
-
-	cmp	$(1<< 16), %edx
-	je	1f
-	shl	%edx
-1:
+	mov	$0x10000, %edx
+	lock
+	xaddl	%edx, (%eax)	/* edx: old word, my ticket in the high half */
 	mov	%edx, %ecx
-3:
+	shr	$16, %ecx	/* ecx: my ticket */
+1:
+	cmpw	%cx, %dx	/* is my ticket served? */
+	je	2f
 	pause
-	sub	$1, %ecx
-	test	%ecx, %ecx
-	jz	2b
-	jmp	3b
-0:
-	mfence
+	movzwl	(%eax), %edx	/* ticket being served */
+	jmp	1b
+2:
 	ret
 
 /*===========================================================================*/
 /*				arch_spinlock_unlock	                             */
 /*===========================================================================*/
 /* * void arch_spinlock_unlock (unsigned int *lockp) */
-/*  spin lock release routine. */
+/*  spin lock release routine: serve the next ticket. */
 ENTRY(arch_spinlock_unlock)
 	mov	4(%esp), %eax
-	mov	$0, %ecx
-	xchg	%ecx, (%eax)
-	mfence
+	lock
+	incw	(%eax)
 	ret
 
 #endif /* CONFIG_SMP */

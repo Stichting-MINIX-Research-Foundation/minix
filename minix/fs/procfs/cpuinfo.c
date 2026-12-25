@@ -148,6 +148,6 @@ root_cpuinfo(void)
 		return;
 	}
 
-	for (c = 0; c < machine.processors_count; c++)
+	for (c = 0; c < machine.processors_count && c < CONFIG_MAX_CPUS; c++)
 		print_cpu(&cpu_info[c], c);
 }
